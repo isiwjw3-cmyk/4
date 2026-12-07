@@ -1,0 +1,373 @@
+-- Script Name: AS.
+-- Game: โยนอาหารให้สัตว์ (Goofy Chupacabra)
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local VirtualUser = game:GetService("VirtualUser")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+-- ลบ GUI เก่าหากรันซ้ำ
+local oldGui = (gethui and gethui():FindFirstChild("AS_Script_GUI")) or playerGui:FindFirstChild("AS_Script_GUI")
+if oldGui then oldGui:Destroy() end
+
+-- สถานะเปิด/ปิดฟังก์ชัน
+local State = {
+    AutoThrow = false,
+    AutoWorkout = false,
+    AutoUpgradeBar = false,
+    AutoBuyFood = false,
+    ThrowPos = nil,
+    WorkoutPos = nil
+}
+
+-- ==========================================
+-- ส่วนสร้างหน้าต่าง GUI (AS.)
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "AS_Script_GUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = (gethui and gethui()) or playerGui
+
+-- ปุ่มเปิด/ปิดหน้าต่างหลัก
+local ToggleMenuBtn = Instance.new("TextButton")
+ToggleMenuBtn.Name = "ToggleMenu"
+ToggleMenuBtn.Size = UDim2.new(0, 95, 0, 36)
+ToggleMenuBtn.Position = UDim2.new(0, 15, 0.45, 0)
+ToggleMenuBtn.BackgroundColor3 = Color3.fromRGB(25, 28, 38)
+ToggleMenuBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleMenuBtn.Font = Enum.Font.GothamBold
+ToggleMenuBtn.TextSize = 14
+ToggleMenuBtn.Text = "เปิด AS."
+ToggleMenuBtn.Active = true
+ToggleMenuBtn.Draggable = true
+ToggleMenuBtn.Parent = ScreenGui
+
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 8)
+btnCorner.Parent = ToggleMenuBtn
+
+-- กรอบหน้าต่างหลัก
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 310, 0, 330)
+MainFrame.Position = UDim2.new(0.5, -155, 0.5, -165)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+MainFrame.Visible = true
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 12)
+mainCorner.Parent = MainFrame
+
+-- แถบหัวข้อด้านบน
+local TitleBar = Instance.new("Frame")
+TitleBar.Size = UDim2.new(1, 0, 0, 38)
+TitleBar.BackgroundColor3 = Color3.fromRGB(30, 34, 46)
+TitleBar.Parent = MainFrame
+
+local titleCorner = Instance.new("UICorner")
+titleCorner.CornerRadius = UDim.new(0, 12)
+titleCorner.Parent = TitleBar
+
+local TitleText = Instance.new("TextLabel")
+TitleText.Size = UDim2.new(1, -50, 1, 0)
+TitleText.Position = UDim2.new(0, 14, 0, 0)
+TitleText.BackgroundTransparency = 1
+TitleText.TextXAlignment = Enum.TextXAlignment.Left
+TitleText.TextColor3 = Color3.fromRGB(100, 200, 255)
+TitleText.Font = Enum.Font.GothamBold
+TitleText.TextSize = 16
+TitleText.Text = "AS. | โยนอาหารให้สัตว์"
+TitleText.Parent = TitleBar
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 32, 0, 32)
+CloseBtn.Position = UDim2.new(1, -35, 0, 3)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(180, 50, 60)
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 14
+CloseBtn.Text = "X"
+CloseBtn.Parent = TitleBar
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 8)
+closeCorner.Parent = CloseBtn
+
+-- เปิด/ปิด GUI
+local function setMenuVisible(visible)
+    MainFrame.Visible = visible
+    ToggleMenuBtn.Text = visible and "ปิด AS." or "เปิด AS."
+end
+
+ToggleMenuBtn.MouseButton1Click:Connect(function()
+    setMenuVisible(not MainFrame.Visible)
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+    setMenuVisible(false)
+end)
+
+-- ฟังก์ชันสร้างปุ่ม Toggle ในเมนู
+local function createToggleButton(labelText, orderY, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -24, 0, 38)
+    btn.Position = UDim2.new(0, 12, 0, orderY)
+    btn.BackgroundColor3 = Color3.fromRGB(38, 42, 56)
+    btn.TextColor3 = Color3.fromRGB(235, 240, 250)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 13
+    btn.Text = labelText .. " : [ปิด]"
+    btn.Parent = MainFrame
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 8)
+    c.Parent = btn
+
+    local enabled = false
+    btn.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        btn.BackgroundColor3 = enabled and Color3.fromRGB(40, 135, 85) or Color3.fromRGB(38, 42, 56)
+        btn.Text = labelText .. (enabled and " : [เปิด]" or " : [ปิด]")
+        callback(enabled)
+    end)
+    return btn
+end
+
+-- ป้ายสถานะด้านล่าง
+local StatusLabel = Instance.new("TextLabel")
+StatusLabel.Size = UDim2.new(1, -24, 0, 36)
+StatusLabel.Position = UDim2.new(0, 12, 1, -42)
+StatusLabel.BackgroundTransparency = 1
+StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+StatusLabel.TextWrapped = true
+StatusLabel.TextColor3 = Color3.fromRGB(170, 185, 205)
+StatusLabel.Font = Enum.Font.Gotham
+StatusLabel.TextSize = 11
+StatusLabel.Text = "สถานะ: พร้อมใช้งาน (กดบันทึกพิกัดจุด 1 และ 2 หากวาร์ปไม่ตรง)"
+StatusLabel.Parent = MainFrame
+
+-- ==========================================
+-- ฟังก์ชันช่วยค้นหาจุดและรีโมทในเกม
+-- ==========================================
+local function getRoot()
+    local char = player.Character
+    return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+-- ค้นหาจุดโยน (จุดที่ 1) และจุดบาร์ออกกำลังกาย (จุดที่ 2) อัตโนมัติ
+local function autoDetectZones()
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") then
+            local lowerName = obj.Name:lower()
+            if not State.ThrowPos and (lowerName:find("throw") or lowerName:find("launch") or lowerName:find("feed")) then
+                State.ThrowPos = obj.CFrame + Vector3.new(0, 3, 0)
+            elseif not State.WorkoutPos and (lowerName:find("bar") or lowerName:find("train") or lowerName:find("workout") or lowerName:find("gym")) then
+                State.WorkoutPos = obj.CFrame + Vector3.new(0, 3, 0)
+            end
+        end
+    end
+end
+autoDetectZones()
+
+-- ฟังก์ชันจำลองการคลิกหน้าจอ (สำหรับกดตอนหลอดถึง 20)
+local function clickScreen()
+    VirtualUser:CaptureController()
+    VirtualUser:ClickButton1(Vector2.new(500, 500))
+end
+
+-- ฟังก์ชันอ่านค่าหลอดพลังโยนบนหน้าจอ (เช็คตัวเลข +20 หรือตำแหน่งแถบสีขาว)
+local function isPowerAtMax20()
+    for _, guiObj in ipairs(playerGui:GetDescendants()) do
+        if guiObj:IsA("TextLabel") and guiObj.Visible then
+            local txt = guiObj.Text:gsub("%s+", "")
+            -- เช็คข้อความ +20 หรือ 20
+            if txt == "+20" or txt == "20" then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+-- ==========================================
+-- สร้างปุ่มควบคุมหลัก 4 ฟังก์ชัน + ปุ่มตั้งพิกัด
+-- ==========================================
+createToggleButton("1. โยนอัตโนมัติ (รอหลอด 20)", 48, function(on)
+    State.AutoThrow = on
+    if on then
+        StatusLabel.Text = "สถานะ: กำลังโยนอัตโนมัติ (รอเกจถึง 20)"
+    end
+end)
+
+createToggleButton("2. ออกกำลังกายอัตโนมัติ (จุด 2)", 94, function(on)
+    State.AutoWorkout = on
+    if on then
+        StatusLabel.Text = "สถานะ: กำลังวาร์ปไปออกกำลังกาย"
+    end
+end)
+
+createToggleButton("3. อัพเกรดบาร์อัตโนมัติ", 140, function(on)
+    State.AutoUpgradeBar = on
+    if on then
+        StatusLabel.Text = "สถานะ: เปิดอัพเกรดบาร์อัตโนมัติ"
+    end
+end)
+
+createToggleButton("4. เปลี่ยน/ซื้ออาหารอัตโนมัติ", 186, function(on)
+    State.AutoBuyFood = on
+    if on then
+        StatusLabel.Text = "สถานะ: เปิดซื้ออาหารผ่านรีโมทอัตโนมัติ"
+    end
+end)
+
+-- ปุ่มเสริมสำหรับกดเซฟตำแหน่งยืนจุด 1 และจุด 2 ด้วยตัวเอง (กันเกมเปลี่ยนตำแหน่งเกิด)
+local SetPos1Btn = Instance.new("TextButton")
+SetPos1Btn.Size = UDim2.new(0.46, 0, 0, 32)
+SetPos1Btn.Position = UDim2.new(0, 12, 0, 234)
+SetPos1Btn.BackgroundColor3 = Color3.fromRGB(50, 65, 95)
+SetPos1Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SetPos1Btn.Font = Enum.Font.GothamBold
+SetPos1Btn.TextSize = 11
+SetPos1Btn.Text = "บันทึกจุดโยน (1)"
+SetPos1Btn.Parent = MainFrame
+Instance.new("UICorner", SetPos1Btn).CornerRadius = UDim.new(0, 6)
+
+SetPos1Btn.MouseButton1Click:Connect(function()
+    local root = getRoot()
+    if root then
+        State.ThrowPos = root.CFrame
+        StatusLabel.Text = "สถานะ: บันทึกพิกัดจุดโยน (1) เรียบร้อย!"
+    end
+end)
+
+local SetPos2Btn = Instance.new("TextButton")
+SetPos2Btn.Size = UDim2.new(0.46, 0, 0, 32)
+SetPos2Btn.Position = UDim2.new(0.54, -12, 0, 234)
+SetPos2Btn.BackgroundColor3 = Color3.fromRGB(50, 65, 95)
+SetPos2Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SetPos2Btn.Font = Enum.Font.GothamBold
+SetPos2Btn.TextSize = 11
+SetPos2Btn.Text = "บันทึกจุดบาร์ (2)"
+SetPos2Btn.Parent = MainFrame
+Instance.new("UICorner", SetPos2Btn).CornerRadius = UDim.new(0, 6)
+
+SetPos2Btn.MouseButton1Click:Connect(function()
+    local root = getRoot()
+    if root then
+        State.WorkoutPos = root.CFrame
+        StatusLabel.Text = "สถานะ: บันทึกพิกัดจุดบาร์ (2) เรียบร้อย!"
+    end
+end)
+
+-- ==========================================
+-- ลูปการทำงานหลักของแต่ละฟังก์ชัน
+-- ==========================================
+
+-- ลูป 1: โยนอัตโนมัติ (บินไปจุด 1 -> คลิกเริ่มชาร์จ -> รอหลอดถึง 20 -> คลิกโยน)
+task.spawn(function()
+    while task.wait(0.05) do
+        if State.AutoThrow then
+            local root = getRoot()
+            if root and State.ThrowPos then
+                -- บิน/วาร์ปไปจุดโยน (1)
+                if (root.Position - State.ThrowPos.Position).Magnitude > 4 then
+                    root.CFrame = State.ThrowPos
+                    task.wait(0.2)
+                end
+
+                -- กดเริ่มชาร์จหลอดพลัง
+                clickScreen()
+
+                -- รอจนกว่าหลอดจะวิ่งถึง +20 (จำกัดเวลาไม่เกิน 4 วิ กันค้าง)
+                local timeout = tick() + 4
+                repeat
+                    task.wait(0.02)
+                until isPowerAtMax20() or (tick() > timeout) or (not State.AutoThrow)
+
+                -- กดโยนทันทีเมื่อถึง 20
+                if State.AutoThrow then
+                    clickScreen()
+                    task.wait(1.2) -- รอแอนิเมชันโยนเสร็จก่อนเริ่มรอบใหม่
+                end
+            else
+                StatusLabel.Text = "สถานะ: กรุณายืนที่จุด 1 แล้วกด 'บันทึกจุดโยน (1)'"
+            end
+        end
+    end
+end)
+
+-- ลูป 2: ออกกำลังกายอัตโนมัติ (วาร์ปไปจุด 2 + คลิกฟาร์มสเตตัส)
+task.spawn(function()
+    while task.wait(0.25) do
+        if State.AutoWorkout and not State.AutoThrow then
+            local root = getRoot()
+            if root and State.WorkoutPos then
+                if (root.Position - State.WorkoutPos.Position).Magnitude > 4 then
+                    root.CFrame = State.WorkoutPos
+                end
+                clickScreen()
+            else
+                StatusLabel.Text = "สถานะ: กรุณายืนที่จุด 2 แล้วกด 'บันทึกจุดบาร์ (2)'"
+            end
+        end
+    end
+end)
+
+-- ลูป 3: อัพเกรดบาร์อัตโนมัติ (ยิง ProximityPrompt อัพเกรด + RemoteEvent อัพเกรดบาร์)
+task.spawn(function()
+    while task.wait(1) do
+        if State.AutoUpgradeBar then
+            -- 1. ลองกด ProximityPrompt ของแท่นอัพเกรด (ในรูปที่ 2)
+            for _, prompt in ipairs(Workspace:GetDescendants()) do
+                if prompt:IsA("ProximityPrompt") then
+                    local action = (prompt.ActionText .. prompt.ObjectText):lower()
+                    if action:find("อัพเกรด") or action:find("upgrade") or action:find("bar") or action:find("อินฟินิตี้") then
+                        if fireproximityprompt then
+                            fireproximityprompt(prompt)
+                        end
+                    end
+                end
+            end
+
+            -- 2. ยิง RemoteEvent ที่เกี่ยวกับการอัพเกรดบาร์
+            for _, rem in ipairs(ReplicatedStorage:GetDescendants()) do
+                if rem:IsA("RemoteEvent") then
+                    local rName = rem.Name:lower()
+                    if (rName:find("upgrade") or rName:find("bar")) and not rName:find("food") then
+                        pcall(function() rem:FireServer() end)
+                    end
+                end
+            end
+        end
+    end
+end)
+
+-- ลูป 4: เปลี่ยน/ซื้ออาหารอัตโนมัติผ่านรีโมทโดยไม่ต้องวาร์ป
+task.spawn(function()
+    while task.wait(1.5) do
+        if State.AutoBuyFood then
+            for _, rem in ipairs(ReplicatedStorage:GetDescendants()) do
+                if rem:IsA("RemoteEvent") or rem:IsA("RemoteFunction") then
+                    local rName = rem.Name:lower()
+                    if rName:find("food") or rName:find("buy") or rName:find("equip") or rName:find("unlock") or rName:find("item") then
+                        pcall(function()
+                            if rem:IsA("RemoteEvent") then
+                                rem:FireServer("Next")
+                                rem:FireServer(true)
+                                rem:FireServer()
+                            else
+                                rem:InvokeServer("Next")
+                            end
+                        end)
+                    end
+                end
+            end
+        end
+    end
+end)
